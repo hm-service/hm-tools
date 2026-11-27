@@ -28,6 +28,58 @@
                 </div>
             </div>
 
+            <div class="mb-3 flex items-stretch gap-1 overflow-x-auto border-b border-gray-200">
+                <div v-for="relay in config.relays" :key="relay.id" class="group flex shrink-0 items-center">
+                    <button
+                        type="button"
+                        class="-mb-px flex max-w-[14rem] cursor-pointer items-center border-b-2 px-2.5 py-1.5 text-sm transition-colors"
+                        :class="
+                            relay.id === activeRelay.id
+                                ? 'border-sky-600 font-semibold text-gray-900'
+                                : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-800'
+                        "
+                        :aria-pressed="relay.id === activeRelay.id"
+                        :title="`切换到中继 ${getRelayTabLabel(relay)}`"
+                        @click="selectRelay(relay.id)"
+                    >
+                        <span class="truncate">{{ getRelayTabLabel(relay) }}</span>
+                    </button>
+                    <button
+                        v-if="config.relays.length > 1"
+                        type="button"
+                        class="-mb-px -ml-1 cursor-pointer rounded p-1 text-gray-300 transition-colors hover:bg-gray-100 hover:text-red-600"
+                        :aria-label="`删除中继 ${getRelayTabLabel(relay)}`"
+                        title="删除该中继"
+                        @click.stop="removeRelay(relay.id)"
+                    >
+                        <svg viewBox="0 0 20 20" class="h-3.5 w-3.5" fill="none" aria-hidden="true">
+                            <path
+                                d="M5.5 5.5l9 9m0-9l-9 9"
+                                stroke="currentColor"
+                                stroke-width="2"
+                                stroke-linecap="round"
+                            />
+                        </svg>
+                    </button>
+                </div>
+                <button
+                    type="button"
+                    class="mb-1 ml-1 shrink-0 cursor-pointer self-center rounded p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700"
+                    title="新增一个中继"
+                    aria-label="新增中继"
+                    @click="addRelay"
+                >
+                    <svg viewBox="0 0 20 20" class="h-4 w-4" fill="none" aria-hidden="true">
+                        <path
+                            d="M10 4.5v11M4.5 10h11"
+                            stroke="currentColor"
+                            stroke-width="1.8"
+                            stroke-linecap="round"
+                        />
+                    </svg>
+                </button>
+            </div>
+
             <div
                 v-if="configIssues.length"
                 class="mb-3 rounded border border-red-300 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700"
@@ -44,7 +96,7 @@
                             <div class="relative">
                                 <input
                                     type="text"
-                                    v-model="config.host"
+                                    v-model="activeRelay.host"
                                     placeholder="例如: 10.8.0.1"
                                     class="h-9 w-full rounded-md border border-gray-300 box-border bg-white pl-2.5 pr-10 font-mono text-sm transition-colors focus:border-black focus:outline-none"
                                 />
@@ -60,7 +112,7 @@
                             <label class="mb-1 block text-xs font-semibold text-gray-500">ListenPort (监听端口)</label>
                             <input
                                 type="number"
-                                v-model.number="config.port"
+                                v-model.number="activeRelay.port"
                                 class="h-9 w-full rounded-md border border-gray-300 box-border bg-white px-2.5 font-mono text-sm transition-colors focus:border-black focus:outline-none"
                             />
                         </div>
@@ -71,7 +123,7 @@
                             </label>
                             <input
                                 type="text"
-                                v-model="config.relayServer"
+                                v-model="activeRelay.relayServer"
                                 placeholder="例如: relay.example.com"
                                 class="h-9 w-full rounded-md border border-gray-300 box-border bg-white px-2.5 font-mono text-sm transition-colors focus:border-black focus:outline-none"
                             />
@@ -81,7 +133,7 @@
                             <label class="mb-1 block text-xs font-semibold text-gray-500">MTU</label>
                             <input
                                 type="number"
-                                v-model.number="config.mtu"
+                                v-model.number="activeRelay.mtu"
                                 class="h-9 w-full rounded-md border border-gray-300 box-border bg-white px-2.5 font-mono text-sm transition-colors focus:border-black focus:outline-none"
                             />
                         </div>
@@ -96,7 +148,7 @@
                             <div class="relative">
                                 <input
                                     :type="showInterfacePrivateKey ? 'text' : 'password'"
-                                    v-model="config.privateKey"
+                                    v-model="activeRelay.privateKey"
                                     @input="derivePublicKey"
                                     class="h-9 w-full rounded-md border border-gray-300 box-border bg-white pl-2.5 pr-16 font-mono text-sm transition-colors focus:border-black focus:outline-none"
                                 />
@@ -177,7 +229,7 @@
                             <div class="flex items-center gap-1.5">
                                 <input
                                     type="text"
-                                    v-model="config.publicKey"
+                                    v-model="activeRelay.publicKey"
                                     readonly
                                     class="h-9 min-w-0 flex-1 cursor-not-allowed rounded-md border border-gray-300 box-border bg-gray-100 px-2.5 font-mono text-sm text-gray-500 transition-colors focus:outline-none"
                                 />
@@ -206,11 +258,11 @@
                             type="button"
                             class="h-8 cursor-pointer rounded-md border text-sm font-semibold transition-colors"
                             :class="
-                                config.firewall === option.value
+                                activeRelay.firewall === option.value
                                     ? 'border-sky-600 bg-sky-600 text-white'
                                     : 'border-gray-300 bg-white text-gray-600 hover:border-gray-500 hover:text-gray-900'
                             "
-                            :aria-pressed="config.firewall === option.value"
+                            :aria-pressed="activeRelay.firewall === option.value"
                             @click="applyFirewallPreset(option.value)"
                         >
                             {{ option.label }}
@@ -245,7 +297,7 @@
                                     <span
                                         class="rounded bg-white px-1.5 py-0.5 text-xs font-semibold text-gray-500 ring-1 ring-gray-200"
                                     >
-                                        {{ config.postUp.length }}
+                                        {{ activeRelay.postUp.length }}
                                     </span>
                                 </button>
                                 <button
@@ -258,7 +310,7 @@
                             </div>
                             <div v-show="postUpExpanded" ref="postUpListRef" class="mt-2 space-y-1.5">
                                 <div
-                                    v-for="(_, index) in config.postUp"
+                                    v-for="(_, index) in activeRelay.postUp"
                                     :key="'up' + index"
                                     data-sortable-item
                                     class="flex items-center gap-1.5"
@@ -269,8 +321,8 @@
                                         class="shrink-0 cursor-grab rounded p-1 text-gray-300 transition-colors hover:bg-white hover:text-gray-500 focus-visible:ring-1 focus-visible:ring-sky-400 focus-visible:outline-none"
                                         title="拖动调整顺序，也可以用上下方向键"
                                         :aria-label="`第 ${index + 1} 条 PostUp 规则，可拖动或用上下方向键调整顺序`"
-                                        @keydown.up.prevent="moveItemByKeyboard(config.postUp, -1, $event)"
-                                        @keydown.down.prevent="moveItemByKeyboard(config.postUp, 1, $event)"
+                                        @keydown.up.prevent="moveItemByKeyboard(activeRelay.postUp, -1, $event)"
+                                        @keydown.down.prevent="moveItemByKeyboard(activeRelay.postUp, 1, $event)"
                                     >
                                         <svg viewBox="0 0 20 20" class="h-4 w-4" fill="currentColor" aria-hidden="true">
                                             <circle cx="7" cy="4" r="1.3" />
@@ -283,7 +335,7 @@
                                     </button>
                                     <input
                                         type="text"
-                                        v-model="config.postUp[index]"
+                                        v-model="activeRelay.postUp[index]"
                                         @input="markFirewallCustom"
                                         class="h-9 min-w-0 flex-1 rounded-md border border-gray-300 box-border bg-white px-2.5 font-mono text-sm transition-colors focus:border-black focus:outline-none"
                                     />
@@ -304,7 +356,7 @@
                                         </svg>
                                     </button>
                                 </div>
-                                <p v-if="!config.postUp.length" class="px-1 text-xs text-gray-400">
+                                <p v-if="!activeRelay.postUp.length" class="px-1 text-xs text-gray-400">
                                     暂无规则，点击右上角「+ 添加规则」。
                                 </p>
                             </div>
@@ -337,7 +389,7 @@
                                     <span
                                         class="rounded bg-white px-1.5 py-0.5 text-xs font-semibold text-gray-500 ring-1 ring-gray-200"
                                     >
-                                        {{ config.postDown.length }}
+                                        {{ activeRelay.postDown.length }}
                                     </span>
                                 </button>
                                 <button
@@ -350,7 +402,7 @@
                             </div>
                             <div v-show="postDownExpanded" ref="postDownListRef" class="mt-2 space-y-1.5">
                                 <div
-                                    v-for="(_, index) in config.postDown"
+                                    v-for="(_, index) in activeRelay.postDown"
                                     :key="'down' + index"
                                     data-sortable-item
                                     class="flex items-center gap-1.5"
@@ -361,8 +413,8 @@
                                         class="shrink-0 cursor-grab rounded p-1 text-gray-300 transition-colors hover:bg-white hover:text-gray-500 focus-visible:ring-1 focus-visible:ring-sky-400 focus-visible:outline-none"
                                         title="拖动调整顺序，也可以用上下方向键"
                                         :aria-label="`第 ${index + 1} 条 PostDown 规则，可拖动或用上下方向键调整顺序`"
-                                        @keydown.up.prevent="moveItemByKeyboard(config.postDown, -1, $event)"
-                                        @keydown.down.prevent="moveItemByKeyboard(config.postDown, 1, $event)"
+                                        @keydown.up.prevent="moveItemByKeyboard(activeRelay.postDown, -1, $event)"
+                                        @keydown.down.prevent="moveItemByKeyboard(activeRelay.postDown, 1, $event)"
                                     >
                                         <svg viewBox="0 0 20 20" class="h-4 w-4" fill="currentColor" aria-hidden="true">
                                             <circle cx="7" cy="4" r="1.3" />
@@ -375,7 +427,7 @@
                                     </button>
                                     <input
                                         type="text"
-                                        v-model="config.postDown[index]"
+                                        v-model="activeRelay.postDown[index]"
                                         @input="markFirewallCustom"
                                         class="h-9 min-w-0 flex-1 rounded-md border border-gray-300 box-border bg-white px-2.5 font-mono text-sm transition-colors focus:border-black focus:outline-none"
                                     />
@@ -396,7 +448,7 @@
                                         </svg>
                                     </button>
                                 </div>
-                                <p v-if="!config.postDown.length" class="px-1 text-xs text-gray-400">
+                                <p v-if="!activeRelay.postDown.length" class="px-1 text-xs text-gray-400">
                                     暂无规则，点击右上角「+ 添加规则」。
                                 </p>
                             </div>
@@ -412,13 +464,24 @@
                         {{ config.peers.length }}
                     </span>
                 </h2>
-                <button
-                    class="h-8 shrink-0 cursor-pointer rounded border border-sky-600 bg-sky-600 px-2.5 text-sm font-semibold text-white transition-colors hover:border-sky-700 hover:bg-sky-700"
-                    type="button"
-                    @click="regenerateAllPeerKeys"
-                >
-                    重新生成所有密钥
-                </button>
+                <div class="flex shrink-0 items-center gap-1.5">
+                    <button
+                        class="h-8 shrink-0 cursor-pointer rounded border border-gray-300 bg-white px-2.5 text-sm font-semibold text-gray-600 transition-colors hover:border-gray-500 hover:text-gray-900 disabled:cursor-not-allowed disabled:border-gray-200 disabled:text-gray-300"
+                        type="button"
+                        :disabled="!config.peers.length"
+                        title="以第一个节点的主机号为起点，按列表顺序依次 +1"
+                        @click="renumberPeerHostParts"
+                    >
+                        重编主机号
+                    </button>
+                    <button
+                        class="h-8 shrink-0 cursor-pointer rounded border border-sky-600 bg-sky-600 px-2.5 text-sm font-semibold text-white transition-colors hover:border-sky-700 hover:bg-sky-700"
+                        type="button"
+                        @click="regenerateAllPeerKeys"
+                    >
+                        重新生成所有密钥
+                    </button>
+                </div>
             </div>
 
             <div ref="peerListRef" class="space-y-2">
@@ -661,7 +724,7 @@
                                 :title="
                                     hasPeerIssue(peer)
                                         ? '该节点配置有误，请先修正'
-                                        : '复制该节点的 [Peer] 配置，粘贴到中继服务器的 wg0.conf'
+                                        : '复制该节点的 [Peer] 配置，粘贴到中继服务器的接口配置中'
                                 "
                                 @click="copyRelayPeerBlock(peer)"
                             >
@@ -717,7 +780,11 @@
                     class="h-8 shrink-0 cursor-pointer rounded border border-sky-600 bg-sky-600 px-2.5 text-sm font-semibold text-white transition-colors hover:border-sky-700 hover:bg-sky-700 disabled:cursor-not-allowed disabled:border-gray-300 disabled:bg-gray-300 disabled:hover:border-gray-300 disabled:hover:bg-gray-300"
                     type="button"
                     :disabled="hasConfigError"
-                    :title="hasConfigError ? '配置有误，请先修正标红的项' : '下载配置包 (wg0.conf + 各节点客户端配置)'"
+                    :title="
+                        hasConfigError
+                            ? '配置有误，请先修正标红的项'
+                            : `下载配置包 (${RELAY_INTERFACE}.conf + 各节点客户端配置)`
+                    "
                     @click="downloadConfigPackage"
                 >
                     下载配置包
@@ -748,16 +815,18 @@
                                     stroke-linejoin="round"
                                 />
                             </svg>
-                            <span class="truncate text-sm font-semibold text-gray-700">中继节点</span>
-                            <span class="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 font-mono text-xs text-gray-500">
-                                wg0.conf
+                            <span
+                                class="shrink-0 rounded bg-sky-50 px-1.5 py-0.5 font-mono text-xs font-semibold text-sky-700"
+                            >
+                                {{ RELAY_INTERFACE }}.conf
                             </span>
+                            <span class="truncate text-sm font-semibold text-gray-700">中继节点</span>
                         </button>
                         <button
                             type="button"
                             class="h-7 shrink-0 cursor-pointer rounded border border-sky-200 bg-white px-2 text-xs font-semibold text-sky-700 transition-colors hover:border-sky-700 hover:bg-sky-700 hover:text-white disabled:cursor-not-allowed disabled:border-gray-200 disabled:text-gray-300 disabled:hover:border-gray-200 disabled:hover:bg-white disabled:hover:text-gray-300"
                             :disabled="hasConfigError"
-                            :title="hasConfigError ? '配置有误，请先修正标红的项' : '复制 wg0.conf'"
+                            :title="hasConfigError ? '配置有误，请先修正标红的项' : `复制 ${RELAY_INTERFACE}.conf`"
                             @click="copyGeneratedConfig"
                         >
                             复制
@@ -894,7 +963,8 @@ interface Peer {
 
 type FirewallPreset = "custom" | "none" | "nft" | "iptables";
 
-interface WgConfig {
+interface RelayConfig {
+    id: number;
     host: string;
     port: number | null;
     mtu: number | null;
@@ -904,6 +974,12 @@ interface WgConfig {
     firewall: FirewallPreset;
     postUp: string[];
     postDown: string[];
+}
+
+interface WgConfig {
+    activeRelayId: number;
+    relays: RelayConfig[];
+    // 节点列表在所有中继之间共享，各中继只按自己的网段生成地址。
     peers: Peer[];
 }
 
@@ -936,31 +1012,29 @@ const MIN_HOST_PART = 1;
 const MAX_HOST_PART = 254;
 const MIN_PORT = 1;
 const MAX_PORT = 65535;
-// 下限 1280 兼顾两件事：WireGuard 对 IPv6 的最低要求，以及客户端配置里写死的 1280，
-// 保证中继 MTU 不会低于客户端。
+// 下限取 WireGuard 对 IPv6 的最低要求；客户端配置跟随中继，两者始终一致。
 const MIN_MTU = 1280;
 const MAX_MTU = 1500;
 
+// 表名和接口名按 wg0 固定，与中继配置的文件名保持一致。
+const buildNftPreset = (): FirewallRules => ({
+    postUp: [
+        "nft delete table ip wg0nat 2>/dev/null || true",
+        "nft add table ip wg0nat",
+        "nft add chain ip wg0nat post '{ type nat hook postrouting priority 100; }'",
+        'nft add rule ip wg0nat post oifname "eth0" masquerade',
+        "nft delete table inet wg0fwd 2>/dev/null || true",
+        "nft add table inet wg0fwd",
+        "nft add chain inet wg0fwd forward '{ type filter hook forward priority 0; }'",
+        'nft add rule inet wg0fwd forward iifname "wg0" accept',
+        'nft add rule inet wg0fwd forward oifname "wg0" accept',
+    ],
+    postDown: ["nft delete table ip wg0nat 2>/dev/null || true", "nft delete table inet wg0fwd 2>/dev/null || true"],
+});
+
 // 预设只是把规则一次性填进列表，之后仍然可以逐条修改；custom 表示完全手写。
-const FIREWALL_PRESETS: Record<Exclude<FirewallPreset, "custom">, FirewallRules> = {
+const FIREWALL_PRESETS: Record<Exclude<FirewallPreset, "custom" | "nft">, FirewallRules> = {
     none: { postUp: [], postDown: [] },
-    nft: {
-        postUp: [
-            "nft delete table ip wg0nat 2>/dev/null || true",
-            "nft add table ip wg0nat",
-            "nft add chain ip wg0nat post '{ type nat hook postrouting priority 100; }'",
-            'nft add rule ip wg0nat post oifname "eth0" masquerade',
-            "nft delete table inet wg0fwd 2>/dev/null || true",
-            "nft add table inet wg0fwd",
-            "nft add chain inet wg0fwd forward '{ type filter hook forward priority 0; }'",
-            'nft add rule inet wg0fwd forward iifname "wg0" accept',
-            'nft add rule inet wg0fwd forward oifname "wg0" accept',
-        ],
-        postDown: [
-            "nft delete table ip wg0nat 2>/dev/null || true",
-            "nft delete table inet wg0fwd 2>/dev/null || true",
-        ],
-    },
     // PostUp 先 -C 检查再 -A，PostDown 忽略删除失败，重复执行不会叠加或报错。
     iptables: {
         postUp: [
@@ -994,6 +1068,9 @@ const normalizeRules = (rules: readonly string[]): string[] =>
 
 const sameRules = (a: string[], b: string[]): boolean => a.length === b.length && a.every((rule, i) => rule === b[i]);
 
+const getFirewallPresetRules = (preset: Exclude<FirewallPreset, "custom">): FirewallRules =>
+    preset === "nft" ? buildNftPreset() : FIREWALL_PRESETS[preset];
+
 // 导入或读取旧数据时，把已有的 PostUp / PostDown 还原成预设；对不上任何预设时返回 null。
 const detectFirewallPreset = (postUp: readonly string[], postDown: readonly string[]): FirewallPreset | null => {
     const up = normalizeRules(postUp);
@@ -1001,7 +1078,7 @@ const detectFirewallPreset = (postUp: readonly string[], postDown: readonly stri
     if (up.length === 0 && down.length === 0) return "none";
 
     for (const preset of ["nft", "iptables"] as const) {
-        const rules = FIREWALL_PRESETS[preset];
+        const rules = getFirewallPresetRules(preset);
         if (sameRules(up, normalizeRules(rules.postUp)) && sameRules(down, normalizeRules(rules.postDown))) {
             return preset;
         }
@@ -1009,8 +1086,17 @@ const detectFirewallPreset = (postUp: readonly string[], postDown: readonly stri
     return null;
 };
 
-const createDefaultConfig = (): WgConfig => ({
-    host: "10.8.0.1",
+const DEFAULT_RELAY_HOST = "10.8.0.1";
+
+// 每台中继机上一个接口，wg-quick 用文件名做接口名，所以中继配置恒为 wg0.conf。
+const RELAY_INTERFACE = "wg0";
+
+// tab 名优先用域名/IP，没填时用序号，避免出现空标签。
+const getRelayTabLabel = (relay: RelayConfig): string => relay.relayServer.trim() || `中继 ${relay.id + 1}`;
+
+const createRelay = (id: number, host: string = DEFAULT_RELAY_HOST): RelayConfig => ({
+    id,
+    host,
     port: 51820,
     mtu: 1420,
     relayServer: "",
@@ -1019,6 +1105,11 @@ const createDefaultConfig = (): WgConfig => ({
     firewall: "custom",
     postUp: [],
     postDown: [],
+});
+
+const createDefaultConfig = (): WgConfig => ({
+    activeRelayId: 0,
+    relays: [createRelay(0)],
     peers: [],
 });
 
@@ -1036,6 +1127,9 @@ const decodeBase64 = (str: string): Uint8Array | null => {
 };
 
 const config = reactive<WgConfig>(createDefaultConfig());
+const activeRelay = computed<RelayConfig>(
+    () => config.relays.find((relay) => relay.id === config.activeRelayId) ?? config.relays[0]!,
+);
 const showInterfacePrivateKey = ref(false);
 const importFileInputRef = ref<HTMLInputElement | null>(null);
 
@@ -1053,8 +1147,8 @@ const saveConfig = () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
 };
 
-const normalizeSavedConfig = (savedConfig: Partial<WgConfig>): WgConfig => {
-    const merged = { ...createDefaultConfig(), ...savedConfig } as WgConfig & { postUp?: unknown; postDown?: unknown };
+const normalizeRelay = (saved: Partial<RelayConfig>, id: number): RelayConfig => {
+    const merged = { ...createRelay(id), ...saved, id } as RelayConfig & { postUp?: unknown; postDown?: unknown };
     const savedPostUp = merged.postUp;
     const savedPostDown = merged.postDown;
     const hasSavedRules = Array.isArray(savedPostUp) || Array.isArray(savedPostDown);
@@ -1068,7 +1162,7 @@ const normalizeSavedConfig = (savedConfig: Partial<WgConfig>): WgConfig => {
         merged.firewall = detectFirewallPreset(merged.postUp, merged.postDown) ?? "custom";
     } else if (merged.firewall !== "custom") {
         // 只有预设名、没有规则数组时按预设填充，避免选了预设却拿不到规则。
-        const rules = FIREWALL_PRESETS[merged.firewall];
+        const rules = getFirewallPresetRules(merged.firewall);
         merged.postUp = [...rules.postUp];
         merged.postDown = [...rules.postDown];
     }
@@ -1077,8 +1171,12 @@ const normalizeSavedConfig = (savedConfig: Partial<WgConfig>): WgConfig => {
         merged.host = merged.host.slice(0, -3);
     }
 
-    const savedPeers = Array.isArray(savedConfig.peers) ? savedConfig.peers : [];
-    merged.peers = savedPeers.map((peer, index) => ({
+    return merged;
+};
+
+const normalizePeers = (savedPeers: unknown): Peer[] => {
+    const list = Array.isArray(savedPeers) ? savedPeers : [];
+    const peers = list.map((peer, index) => ({
         id: typeof peer.id === "number" ? peer.id : index,
         name: typeof peer.name === "string" ? peer.name : "",
         privateKey: typeof peer.privateKey === "string" ? peer.privateKey : "",
@@ -1089,13 +1187,26 @@ const normalizeSavedConfig = (savedConfig: Partial<WgConfig>): WgConfig => {
         showPrivateKey: typeof peer.showPrivateKey === "boolean" ? peer.showPrivateKey : false,
     }));
 
-    peerIdCounter = merged.peers.reduce((maxId, peer) => Math.max(maxId, peer.id + 1), 0);
-    merged.peers.forEach((peer) => {
+    peerIdCounter = peers.reduce((maxId, peer) => Math.max(maxId, peer.id + 1), 0);
+    peers.forEach((peer) => {
         ensurePeerKeyPair(peer);
         ensurePeerPresharedKey(peer);
     });
 
-    return merged;
+    return peers;
+};
+
+const normalizeSavedConfig = (savedConfig: Partial<WgConfig> & Partial<RelayConfig>): WgConfig => {
+    // 旧版本没有 relays 数组，单个中继的字段直接放在顶层，这里整形成一个中继。
+    const savedRelays = Array.isArray(savedConfig.relays) ? savedConfig.relays : [savedConfig];
+    const relays = savedRelays.map((relay, index) =>
+        normalizeRelay(relay, typeof relay.id === "number" ? relay.id : index),
+    );
+
+    const savedActiveId = typeof savedConfig.activeRelayId === "number" ? savedConfig.activeRelayId : null;
+    const activeRelayId = relays.some((relay) => relay.id === savedActiveId) ? savedActiveId! : relays[0]!.id;
+
+    return { activeRelayId, relays, peers: normalizePeers(savedConfig.peers) };
 };
 
 const loadConfig = () => {
@@ -1116,26 +1227,26 @@ const generateKeys = () => {
     secretKey[31]! &= 127;
     secretKey[31]! |= 64;
     const publicKey = nacl.scalarMult.base(secretKey);
-    config.privateKey = encodeBase64(secretKey);
-    config.publicKey = encodeBase64(publicKey);
+    activeRelay.value.privateKey = encodeBase64(secretKey);
+    activeRelay.value.publicKey = encodeBase64(publicKey);
 };
 
 const derivePublicKey = () => {
-    if (!config.privateKey) {
-        config.publicKey = "";
+    if (!activeRelay.value.privateKey) {
+        activeRelay.value.publicKey = "";
         return;
     }
-    const secretKey = decodeBase64(config.privateKey);
+    const secretKey = decodeBase64(activeRelay.value.privateKey);
     if (secretKey && secretKey.length === 32) {
         try {
             const publicKey = nacl.scalarMult.base(secretKey);
-            config.publicKey = encodeBase64(publicKey);
+            activeRelay.value.publicKey = encodeBase64(publicKey);
         } catch (e) {
             console.error(e);
-            config.publicKey = "(无效的私钥格式)";
+            activeRelay.value.publicKey = "(无效的私钥格式)";
         }
     } else {
-        config.publicKey = "(密钥长度或格式不正确)";
+        activeRelay.value.publicKey = "(密钥长度或格式不正确)";
     }
 };
 
@@ -1190,35 +1301,35 @@ const ensurePeerKeyPair = (peer: Peer) => {
 
 // 选中预设会整体覆盖规则列表，之后手动改动就回到自定义。
 const applyFirewallPreset = (preset: FirewallPreset) => {
-    config.firewall = preset;
+    activeRelay.value.firewall = preset;
     if (preset === "custom") return;
 
-    const rules = FIREWALL_PRESETS[preset];
-    config.postUp = [...rules.postUp];
-    config.postDown = [...rules.postDown];
+    const rules = getFirewallPresetRules(preset);
+    activeRelay.value.postUp = [...rules.postUp];
+    activeRelay.value.postDown = [...rules.postDown];
 };
 
 const markFirewallCustom = () => {
-    config.firewall = "custom";
+    activeRelay.value.firewall = "custom";
 };
 
 const addPostUp = () => {
-    config.postUp.push("");
+    activeRelay.value.postUp.push("");
     markFirewallCustom();
 };
 
 const addPostDown = () => {
-    config.postDown.push("");
+    activeRelay.value.postDown.push("");
     markFirewallCustom();
 };
 
 const removePostUp = (index: number) => {
-    config.postUp.splice(index, 1);
+    activeRelay.value.postUp.splice(index, 1);
     markFirewallCustom();
 };
 
 const removePostDown = (index: number) => {
-    config.postDown.splice(index, 1);
+    activeRelay.value.postDown.splice(index, 1);
     markFirewallCustom();
 };
 
@@ -1317,7 +1428,7 @@ const getPeerHostPart = (peer: Peer): string => {
 };
 
 // 数字输入框被清空时 v-model.number 留下的是空字符串，而类型标注写的是 number | null，
-// 所以运行时取值一律走这里，不要直接相信 config.port / peer.hostPart 的类型。
+// 所以运行时取值一律走这里，不要直接相信 activeRelay.value.port / peer.hostPart 的类型。
 const getNumericValue = (value: number | null): number | null =>
     typeof value === "number" && Number.isFinite(value) ? value : null;
 
@@ -1345,10 +1456,10 @@ const parseIpv4Octets = (value: string): number[] | null => {
     return octets.every((octet) => octet <= 255) ? octets : null;
 };
 
-const getRelayServerIssue = (): string => (config.relayServer.trim() ? "" : "未填写域名/IP");
+const getRelayServerIssue = (): string => (activeRelay.value.relayServer.trim() ? "" : "未填写域名/IP");
 
 const getHostIssue = (): string => {
-    const hostBase = getHostBase(config.host);
+    const hostBase = getHostBase(activeRelay.value.host);
     if (!hostBase) return "未填写 Address (主机 IP)";
 
     const octets = parseIpv4Octets(hostBase);
@@ -1366,19 +1477,25 @@ const isValidPort = (port: number): boolean => Number.isInteger(port) && port >=
 
 // 同 getHostPart：只有合法端口才算数，客户端配置的 Endpoint 用它拼出来。
 const getPort = (): number | null => {
-    const port = getNumericValue(config.port);
+    const port = getNumericValue(activeRelay.value.port);
     return port !== null && isValidPort(port) ? port : null;
 };
 
+// 客户端配置的 MTU 跟随中继，非法值不写进配置。
+const getMtu = (): number | null => {
+    const mtu = getNumericValue(activeRelay.value.mtu);
+    return mtu !== null && Number.isInteger(mtu) && mtu >= MIN_MTU && mtu <= MAX_MTU ? mtu : null;
+};
+
 const getPortIssue = (): string => {
-    const port = getNumericValue(config.port);
+    const port = getNumericValue(activeRelay.value.port);
     if (port === null) return "未填写 ListenPort (监听端口)";
 
     return isValidPort(port) ? "" : `ListenPort (监听端口) 必须是 ${MIN_PORT}-${MAX_PORT} 之间的整数`;
 };
 
 const getMtuIssue = (): string => {
-    const mtu = getNumericValue(config.mtu);
+    const mtu = getNumericValue(activeRelay.value.mtu);
     if (mtu === null) return "未填写 MTU";
 
     return Number.isInteger(mtu) && mtu >= MIN_MTU && mtu <= MAX_MTU
@@ -1387,7 +1504,7 @@ const getMtuIssue = (): string => {
 };
 
 const getInterfaceKeyIssue = (): string => {
-    const privateKey = config.privateKey.trim();
+    const privateKey = activeRelay.value.privateKey.trim();
     if (!privateKey) return "未填写 PrivateKey (私钥)";
 
     return isValidWireGuardKey(privateKey) ? "" : "PrivateKey (私钥) 不是有效的 WireGuard 密钥";
@@ -1521,14 +1638,46 @@ const getPeerIssueLabel = (peer: Peer): string => {
     return "冲突";
 };
 
+// 同一台机器上两个中继用同一个 /24 会互相抢路由，这里直接点出来。
+const getRelaySubnetConflictIssue = (): string => {
+    const prefix = getPeerNetworkPrefix(getHostBase(activeRelay.value.host));
+    const conflict = config.relays.find(
+        (relay) => relay.id !== activeRelay.value.id && getPeerNetworkPrefix(getHostBase(relay.host)) === prefix,
+    );
+    if (!conflict) return "";
+
+    return `Address 网段 ${prefix}.0/24 与中继 ${getRelayTabLabel(conflict)} 重复`;
+};
+
 const configIssues = computed((): string[] =>
-    [getRelayServerIssue(), getHostIssue(), getPortIssue(), getMtuIssue(), getInterfaceKeyIssue()].filter(
-        (issue) => issue !== "",
-    ),
+    [
+        getRelayServerIssue(),
+        getHostIssue(),
+        getRelaySubnetConflictIssue(),
+        getPortIssue(),
+        getMtuIssue(),
+        getInterfaceKeyIssue(),
+    ].filter((issue) => issue !== ""),
 );
 
 // 复制和下载产出的都是拿去直接使用的配置，只要有一处错误就整体禁用。
 const hasConfigError = computed((): boolean => configIssues.value.length > 0 || peerIssues.value.size > 0);
+
+// 以第一个节点的有效主机号为起点，按列表顺序重排；超出 /24 范围的值由现有校验标红。
+const renumberPeerHostParts = () => {
+    const firstPeer = config.peers[0];
+    if (!firstPeer) return;
+
+    const start = getHostPart(firstPeer);
+    if (start === null) {
+        alert("第一个节点没有有效的主机号，请先填写后再重编。");
+        return;
+    }
+
+    config.peers.forEach((peer, index) => {
+        peer.hostPart = start + index;
+    });
+};
 
 const regenerateAllPeerKeys = () => {
     config.peers.forEach((peer) => {
@@ -1537,12 +1686,57 @@ const regenerateAllPeerKeys = () => {
     });
 };
 
+// 重置回到刚打开工具时的状态：只剩一个中继，节点列表清空，展开状态一并复位。
 const resetConfig = () => {
-    const defaultConfig = createDefaultConfig();
-    Object.assign(config, defaultConfig);
+    Object.assign(config, createDefaultConfig());
     peerIdCounter = 0;
+    showInterfacePrivateKey.value = false;
+    postUpExpanded.value = false;
+    postDownExpanded.value = false;
+    expandedConfigSections.clear();
     generateKeys();
     saveConfig();
+};
+
+const nextRelayId = (): number => {
+    let id = 0;
+    while (config.relays.some((relay) => relay.id === id)) id += 1;
+    return id;
+};
+
+// 新中继的网段默认在上一的基础上把第三段 +1，避免一开始就和中继冲突。
+const nextRelayHost = (): string => {
+    const lastRelay = config.relays[config.relays.length - 1];
+    const octets = parseIpv4Octets(getHostBase(lastRelay?.host ?? DEFAULT_RELAY_HOST));
+    if (!octets) return DEFAULT_RELAY_HOST;
+
+    const nextSubnet = octets[2]! + 1;
+    if (nextSubnet > 255) return DEFAULT_RELAY_HOST;
+    return `${octets[0]}.${octets[1]}.${nextSubnet}.${octets[3]}`;
+};
+
+const addRelay = () => {
+    const relay = createRelay(nextRelayId(), nextRelayHost());
+    config.relays.push(relay);
+    config.activeRelayId = relay.id;
+    generateKeys();
+};
+
+const selectRelay = (id: number) => {
+    config.activeRelayId = id;
+};
+
+const removeRelay = (id: number) => {
+    if (config.relays.length <= 1) return;
+
+    const index = config.relays.findIndex((relay) => relay.id === id);
+    if (index === -1) return;
+    if (!confirm(`删除中继 ${getRelayTabLabel(config.relays[index]!)}？该中继的配置会一并丢弃。`)) return;
+
+    config.relays.splice(index, 1);
+    if (config.activeRelayId === id) {
+        config.activeRelayId = config.relays[Math.max(0, index - 1)]!.id;
+    }
 };
 
 const copyGeneratedConfig = async () => {
@@ -1550,8 +1744,8 @@ const copyGeneratedConfig = async () => {
 };
 
 const copyPublicKey = async () => {
-    if (!config.publicKey.trim()) return;
-    await navigator.clipboard.writeText(config.publicKey);
+    if (!activeRelay.value.publicKey.trim()) return;
+    await navigator.clipboard.writeText(activeRelay.value.publicKey);
 };
 
 const copyPeerPublicKey = async (peer: Peer) => {
@@ -1597,9 +1791,9 @@ const getUniqueFileStem = (baseName: string, usedNames: Set<string>): string => 
 const downloadConfigPackage = async () => {
     const zip = new JSZip();
     const usedPeerNames = new Set<string>();
-    const packageName = sanitizeArchiveFileName(config.relayServer.trim(), "wireguard-config");
+    const packageName = sanitizeArchiveFileName(activeRelay.value.relayServer.trim(), "wireguard-config");
 
-    zip.file("wg0.conf", generatedConfig.value);
+    zip.file(`${RELAY_INTERFACE}.conf`, generatedConfig.value);
 
     config.peers.forEach((peer, index) => {
         const baseName = sanitizePeerFileStem(peer.name.trim(), `peer_${index + 1}`);
@@ -1632,10 +1826,11 @@ const getPeerNetworkPrefix = (host: string): string => {
 const buildClientConfig = (peer: Peer): string => {
     ensurePeerKeyPair(peer);
 
-    const peerNetworkPrefix = getPeerNetworkPrefix(getHostBase(config.host));
+    const peerNetworkPrefix = getPeerNetworkPrefix(getHostBase(activeRelay.value.host));
     const hostPart = getHostPart(peer);
     const port = getPort();
-    const relayServer = config.relayServer.trim();
+    const mtu = getMtu();
+    const relayServer = activeRelay.value.relayServer.trim();
     // 端口必须跟中继的 ListenPort 一致，否则客户端连的是另一个端口。
     const relayEndpoint = relayServer && port !== null ? `${relayServer}:${port}` : "";
 
@@ -1645,10 +1840,10 @@ const buildClientConfig = (peer: Peer): string => {
             `PrivateKey = ${peer.privateKey}`,
             // 主机号必填，缺失时不生成占位地址，让预览里直接看出缺了什么。
             ...(hostPart === null ? [] : [`Address = ${peerNetworkPrefix}.${hostPart}/24`]),
-            "MTU = 1280",
+            ...(mtu === null ? [] : [`MTU = ${mtu}`]),
             "",
             "[Peer]",
-            `PublicKey = ${config.publicKey}`,
+            `PublicKey = ${activeRelay.value.publicKey}`,
             `PresharedKey = ${peer.presharedKey}`,
             `AllowedIPs = ${peerNetworkPrefix}.0/24`,
             // 域名或端口缺失时整行省略，不写出 `Endpoint = ` 这种半截配置。
@@ -1735,7 +1930,7 @@ const buildRelayPeerBlock = (peer: Peer): string => {
     // 存的是 "(无效的私钥格式)" 这类提示文案，绝不能当成密钥写进配置。
     if (!isValidWireGuardKey(publicKey) || hostPart === null) return "";
 
-    const peerNetworkPrefix = getPeerNetworkPrefix(getHostBase(config.host));
+    const peerNetworkPrefix = getPeerNetworkPrefix(getHostBase(activeRelay.value.host));
     const lines: string[] = [];
 
     if (peer.name.trim()) lines.push(`# ${peer.name.trim()}`);
@@ -1802,14 +1997,15 @@ const getLastIpOctet = (address: string): number | null => {
     return Number.isInteger(parsed) && parsed >= 0 && parsed <= 255 ? parsed : null;
 };
 
-const parseImportedConfigZip = async (zip: JSZip): Promise<Partial<WgConfig> | null> => {
-    const wg0File = zip.file("wg0.conf");
-    if (!wg0File) return null;
+const parseImportedConfigZip = async (zip: JSZip): Promise<(Partial<RelayConfig> & { peers: Peer[] }) | null> => {
+    // 根目录下的 *.conf 是中继配置（旧包固定叫 wg0.conf，新包用接口名），peers/ 下的是客户端配置。
+    const relayFile = zip.file(/^[^/]+\.conf$/i)[0];
+    if (!relayFile) return null;
 
-    const sections = parseIniText(await wg0File.async("string"));
+    const sections = parseIniText(await relayFile.async("string"));
     const interfaceSection = sections.find((section) => section.name === "Interface");
     const peerSections = sections.filter((section) => section.name === "Peer");
-    const imported: Partial<WgConfig> = {};
+    const imported: Partial<RelayConfig> & { peers: Peer[] } = { peers: [] };
 
     if (interfaceSection) {
         const pairs = interfaceSection.pairs;
@@ -1906,19 +2102,20 @@ const handleImportFile = async (event: Event) => {
         const zip = await JSZip.loadAsync(file);
         const imported = await parseImportedConfigZip(zip);
         if (!imported) {
-            alert("导入失败：压缩包中未找到 wg0.conf，无法识别为配置包。");
+            alert("导入失败：压缩包根目录下未找到 .conf，无法识别为配置包。");
             return;
         }
 
-        const normalized = normalizeSavedConfig(imported);
-        Object.assign(config, normalized);
+        const { peers: importedPeers, ...relayFields } = imported;
+        Object.assign(activeRelay.value, normalizeRelay(relayFields, activeRelay.value.id));
+        config.peers = normalizePeers(importedPeers);
         config.peers.forEach((peer) => {
             peer.expanded = false;
         });
 
-        if (!config.privateKey) {
+        if (!activeRelay.value.privateKey) {
             generateKeys();
-        } else if (!config.publicKey) {
+        } else if (!activeRelay.value.publicKey) {
             derivePublicKey();
         }
         saveConfig();
@@ -1944,19 +2141,19 @@ const clientConfigs = computed(() => {
 
 const generatedConfig = computed(() => {
     let conf = `[Interface]\n`;
-    const hostBase = getHostBase(config.host);
+    const hostBase = getHostBase(activeRelay.value.host);
 
-    if (config.relayServer.trim()) conf += `# ${config.relayServer.trim()}\n`;
-    if (config.publicKey.trim()) conf += `# PublicKey = ${config.publicKey.trim()}\n`;
-    if (config.privateKey) conf += `PrivateKey = ${config.privateKey}\n`;
+    if (activeRelay.value.relayServer.trim()) conf += `# ${activeRelay.value.relayServer.trim()}\n`;
+    if (activeRelay.value.publicKey.trim()) conf += `# PublicKey = ${activeRelay.value.publicKey.trim()}\n`;
+    if (activeRelay.value.privateKey) conf += `PrivateKey = ${activeRelay.value.privateKey}\n`;
     if (hostBase) conf += `Address = ${hostBase}/24\n`;
-    if (config.port) conf += `ListenPort = ${config.port}\n`;
-    if (config.mtu) conf += `MTU = ${config.mtu}\n`;
+    if (activeRelay.value.port) conf += `ListenPort = ${activeRelay.value.port}\n`;
+    if (activeRelay.value.mtu) conf += `MTU = ${activeRelay.value.mtu}\n`;
 
-    config.postUp.forEach((rule) => {
+    activeRelay.value.postUp.forEach((rule) => {
         if (rule.trim()) conf += `PostUp = ${rule.trim()}\n`;
     });
-    config.postDown.forEach((rule) => {
+    activeRelay.value.postDown.forEach((rule) => {
         if (rule.trim()) conf += `PostDown = ${rule.trim()}\n`;
     });
 
@@ -1970,20 +2167,20 @@ const generatedConfig = computed(() => {
 onMounted(async () => {
     loadConfig();
 
-    if (!config.privateKey) {
+    if (!activeRelay.value.privateKey) {
         generateKeys();
-    } else if (!config.publicKey) {
+    } else if (!activeRelay.value.publicKey) {
         derivePublicKey();
     }
 
     // 列表容器用 v-show 折叠，始终留在 DOM 里，所以这里初始化一次就够了。
     await nextTick();
     createSortableList(postUpListRef.value, (from, to) => {
-        moveItem(config.postUp, from, to);
+        moveItem(activeRelay.value.postUp, from, to);
         markFirewallCustom();
     });
     createSortableList(postDownListRef.value, (from, to) => {
-        moveItem(config.postDown, from, to);
+        moveItem(activeRelay.value.postDown, from, to);
         markFirewallCustom();
     });
     createSortableList(peerListRef.value, (from, to) => moveItem(config.peers, from, to));
