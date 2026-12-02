@@ -7,7 +7,7 @@ WORKDIR /app
 
 COPY package.json pnpm-lock.yaml ./
 # pnpm 版本与 package.json 的 packageManager 保持一致
-RUN npm install -g pnpm@12.13.0 && pnpm install --frozen-lockfile
+RUN npm install -g pnpm@12.25.1 && pnpm install --frozen-lockfile
 
 COPY . .
 RUN pnpm build

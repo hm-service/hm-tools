@@ -458,17 +458,63 @@
             </div>
 
             <div class="mt-4 mb-2 flex items-center justify-between gap-2 border-b border-gray-200 pb-2">
-                <h2 class="text-base font-semibold">
+                <h2 class="whitespace-nowrap text-base font-semibold">
                     对等节点 (Peers)
                     <span class="ml-1 rounded bg-gray-100 px-1.5 py-0.5 text-xs font-semibold text-gray-500">
-                        {{ config.peers.length }}
+                        {{ activeRelay.peers.length }}
                     </span>
                 </h2>
                 <div class="flex shrink-0 items-center gap-1.5">
                     <button
+                        class="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded border border-gray-300 bg-white text-gray-600 transition-colors hover:border-gray-500 hover:text-gray-900 disabled:cursor-not-allowed disabled:border-gray-200 disabled:text-gray-300"
+                        type="button"
+                        :disabled="!activeRelay.peers.length"
+                        aria-label="复制全部节点"
+                        title="把当前中继的全部节点复制到剪贴板，可粘贴到其他中继"
+                        @click="copyPeers"
+                    >
+                        <svg viewBox="0 0 20 20" class="h-4 w-4" fill="none" aria-hidden="true">
+                            <rect
+                                x="7.25"
+                                y="7.25"
+                                width="8.5"
+                                height="8.5"
+                                rx="1.5"
+                                stroke="currentColor"
+                                stroke-width="1.5"
+                            />
+                            <path
+                                d="M12.75 7.25V5.5A1.5 1.5 0 0 0 11.25 4h-5.5A1.5 1.5 0 0 0 4.25 5.5v5.5a1.5 1.5 0 0 0 1.5 1.5H7.25"
+                                stroke="currentColor"
+                                stroke-width="1.5"
+                                stroke-linecap="round"
+                            />
+                        </svg>
+                    </button>
+                    <button
+                        class="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded border border-gray-300 bg-white text-gray-600 transition-colors hover:border-gray-500 hover:text-gray-900"
+                        type="button"
+                        aria-label="粘贴节点"
+                        title="用剪贴板里的节点列表替换当前中继的全部节点"
+                        @click="pastePeers"
+                    >
+                        <svg viewBox="0 0 20 20" class="h-4 w-4" fill="none" aria-hidden="true">
+                            <rect
+                                x="4.75"
+                                y="4.75"
+                                width="10.5"
+                                height="10.5"
+                                rx="2"
+                                stroke="currentColor"
+                                stroke-width="1.5"
+                            />
+                            <path d="M7.5 3.5h5v2.5h-5z" fill="currentColor" />
+                        </svg>
+                    </button>
+                    <button
                         class="h-8 shrink-0 cursor-pointer rounded border border-gray-300 bg-white px-2.5 text-sm font-semibold text-gray-600 transition-colors hover:border-gray-500 hover:text-gray-900 disabled:cursor-not-allowed disabled:border-gray-200 disabled:text-gray-300"
                         type="button"
-                        :disabled="!config.peers.length"
+                        :disabled="!activeRelay.peers.length"
                         title="以第一个节点的主机号为起点，按列表顺序依次 +1"
                         @click="renumberPeerHostParts"
                     >
@@ -491,7 +537,7 @@
                         PEER_BACKGROUND_COLORS[index % PEER_BACKGROUND_COLORS.length] ?? 'bg-white',
                         hasPeerIssue(peer) ? 'border-red-400 ring-1 ring-red-200' : 'border-gray-200',
                     ]"
-                    v-for="(peer, index) in config.peers"
+                    v-for="(peer, index) in activeRelay.peers"
                     :key="peer.id"
                     data-sortable-item
                 >
@@ -510,8 +556,8 @@
                             title="拖动调整节点顺序，也可以用上下方向键"
                             :aria-label="`调整节点 ${getPeerLabel(peer, index)} 的顺序`"
                             @click.stop
-                            @keydown.up.prevent.stop="moveItemByKeyboard(config.peers, -1, $event)"
-                            @keydown.down.prevent.stop="moveItemByKeyboard(config.peers, 1, $event)"
+                            @keydown.up.prevent.stop="moveItemByKeyboard(activeRelay.peers, -1, $event)"
+                            @keydown.down.prevent.stop="moveItemByKeyboard(activeRelay.peers, 1, $event)"
                             @keydown.enter.stop
                             @keydown.space.stop
                         >
@@ -839,7 +885,7 @@
                 </section>
 
                 <section
-                    v-for="(peer, index) in config.peers"
+                    v-for="(peer, index) in activeRelay.peers"
                     :key="peer.id"
                     class="overflow-hidden rounded-lg border border-gray-200 bg-white"
                 >
@@ -974,13 +1020,12 @@ interface RelayConfig {
     firewall: FirewallPreset;
     postUp: string[];
     postDown: string[];
+    peers: Peer[];
 }
 
 interface WgConfig {
     activeRelayId: number;
     relays: RelayConfig[];
-    // 节点列表在所有中继之间共享，各中继只按自己的网段生成地址。
-    peers: Peer[];
 }
 
 interface FirewallRules {
@@ -1102,15 +1147,16 @@ const createRelay = (id: number, host: string = DEFAULT_RELAY_HOST): RelayConfig
     relayServer: "",
     privateKey: "",
     publicKey: "",
-    firewall: "custom",
+    // 没有规则时就是「无」，点预设或手写才离开这个状态。
+    firewall: "none",
     postUp: [],
     postDown: [],
+    peers: [],
 });
 
 const createDefaultConfig = (): WgConfig => ({
     activeRelayId: 0,
     relays: [createRelay(0)],
-    peers: [],
 });
 
 const encodeBase64 = (arr: Uint8Array): string => btoa(String.fromCharCode(...arr));
@@ -1147,7 +1193,7 @@ const saveConfig = () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
 };
 
-const normalizeRelay = (saved: Partial<RelayConfig>, id: number): RelayConfig => {
+const normalizeRelay = (saved: Partial<RelayConfig>, id: number, fallbackPeers: unknown): RelayConfig => {
     const merged = { ...createRelay(id), ...saved, id } as RelayConfig & { postUp?: unknown; postDown?: unknown };
     const savedPostUp = merged.postUp;
     const savedPostDown = merged.postDown;
@@ -1170,6 +1216,9 @@ const normalizeRelay = (saved: Partial<RelayConfig>, id: number): RelayConfig =>
     if (typeof merged.host === "string" && merged.host.endsWith("/24")) {
         merged.host = merged.host.slice(0, -3);
     }
+
+    // 节点列表曾经是全局共享的（放在顶层），迁移时按快照复制给每个中继，之后各自独立。
+    merged.peers = normalizePeers(Array.isArray(saved.peers) ? saved.peers : fallbackPeers);
 
     return merged;
 };
@@ -1199,14 +1248,18 @@ const normalizePeers = (savedPeers: unknown): Peer[] => {
 const normalizeSavedConfig = (savedConfig: Partial<WgConfig> & Partial<RelayConfig>): WgConfig => {
     // 旧版本没有 relays 数组，单个中继的字段直接放在顶层，这里整形成一个中继。
     const savedRelays = Array.isArray(savedConfig.relays) ? savedConfig.relays : [savedConfig];
+    const sharedPeers = savedConfig.peers;
     const relays = savedRelays.map((relay, index) =>
-        normalizeRelay(relay, typeof relay.id === "number" ? relay.id : index),
+        normalizeRelay(relay, typeof relay.id === "number" ? relay.id : index, sharedPeers),
     );
+
+    // 节点 id 只要求在中继内唯一，这里统一按全局最大值续号，避免新增节点撞号。
+    peerIdCounter = Math.max(0, ...relays.flatMap((relay) => relay.peers.map((peer) => peer.id + 1)));
 
     const savedActiveId = typeof savedConfig.activeRelayId === "number" ? savedConfig.activeRelayId : null;
     const activeRelayId = relays.some((relay) => relay.id === savedActiveId) ? savedActiveId! : relays[0]!.id;
 
-    return { activeRelayId, relays, peers: normalizePeers(savedConfig.peers) };
+    return { activeRelayId, relays };
 };
 
 const loadConfig = () => {
@@ -1345,9 +1398,9 @@ const addPeer = () => {
         showPrivateKey: false,
     };
     generatePeerKeys(peer);
-    config.peers.push(peer);
+    activeRelay.value.peers.push(peer);
 };
-const removePeer = (index: number) => config.peers.splice(index, 1);
+const removePeer = (index: number) => activeRelay.value.peers.splice(index, 1);
 
 const moveItem = <T,>(items: T[], from: number, to: number): void => {
     if (from === to || from < 0 || to < 0 || from >= items.length || to >= items.length) return;
@@ -1552,7 +1605,7 @@ const peerIssues = computed((): Map<number, PeerIssue> => {
         return created;
     };
 
-    config.peers.forEach((peer) => {
+    activeRelay.value.peers.forEach((peer) => {
         const hostPart = getNumericValue(peer.hostPart);
         if (hostPart === null) {
             getOrCreateIssue(peer).missingHostPart = true;
@@ -1664,8 +1717,54 @@ const configIssues = computed((): string[] =>
 const hasConfigError = computed((): boolean => configIssues.value.length > 0 || peerIssues.value.size > 0);
 
 // 以第一个节点的有效主机号为起点，按列表顺序重排；超出 /24 范围的值由现有校验标红。
+// 节点整批复制/粘贴：粘贴会替换当前中继的全部节点，不动其他中继。
+const copyPeers = async () => {
+    const payload = activeRelay.value.peers.map((peer) => ({
+        name: peer.name,
+        privateKey: peer.privateKey,
+        publicKey: peer.publicKey,
+        presharedKey: peer.presharedKey,
+        hostPart: peer.hostPart,
+    }));
+    await navigator.clipboard.writeText(JSON.stringify(payload, null, 4));
+};
+
+const pastePeers = async () => {
+    let text = "";
+    try {
+        text = await navigator.clipboard.readText();
+    } catch (error) {
+        console.error(error);
+        alert("读取剪贴板失败，请允许浏览器访问剪贴板后重试。");
+        return;
+    }
+
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(text);
+    } catch {
+        alert("剪贴板内容不是节点列表，未做改动。");
+        return;
+    }
+
+    if (!Array.isArray(parsed)) {
+        alert("剪贴板内容不是节点列表，未做改动。");
+        return;
+    }
+
+    const peers = normalizePeers(parsed);
+    // 重新分配 id，避免与当前中继已有节点撞号。
+    peers.forEach((peer) => {
+        peer.id = peerIdCounter++;
+        peer.expanded = false;
+    });
+
+    activeRelay.value.peers = peers;
+    saveConfig();
+};
+
 const renumberPeerHostParts = () => {
-    const firstPeer = config.peers[0];
+    const firstPeer = activeRelay.value.peers[0];
     if (!firstPeer) return;
 
     const start = getHostPart(firstPeer);
@@ -1674,13 +1773,13 @@ const renumberPeerHostParts = () => {
         return;
     }
 
-    config.peers.forEach((peer, index) => {
+    activeRelay.value.peers.forEach((peer, index) => {
         peer.hostPart = start + index;
     });
 };
 
 const regenerateAllPeerKeys = () => {
-    config.peers.forEach((peer) => {
+    activeRelay.value.peers.forEach((peer) => {
         generatePeerKeys(peer);
         peer.presharedKey = generatePresharedKey();
     });
@@ -1795,7 +1894,7 @@ const downloadConfigPackage = async () => {
 
     zip.file(`${RELAY_INTERFACE}.conf`, generatedConfig.value);
 
-    config.peers.forEach((peer, index) => {
+    activeRelay.value.peers.forEach((peer, index) => {
         const baseName = sanitizePeerFileStem(peer.name.trim(), `peer_${index + 1}`);
         const fileStem = getUniqueFileStem(baseName, usedPeerNames);
         zip.file(`peers/${fileStem}.conf`, buildClientConfig(peer));
@@ -2107,9 +2206,8 @@ const handleImportFile = async (event: Event) => {
         }
 
         const { peers: importedPeers, ...relayFields } = imported;
-        Object.assign(activeRelay.value, normalizeRelay(relayFields, activeRelay.value.id));
-        config.peers = normalizePeers(importedPeers);
-        config.peers.forEach((peer) => {
+        Object.assign(activeRelay.value, normalizeRelay(relayFields, activeRelay.value.id, importedPeers));
+        activeRelay.value.peers.forEach((peer) => {
             peer.expanded = false;
         });
 
@@ -2135,7 +2233,7 @@ const toggleConfigSection = (key: string) => {
 
 const clientConfigs = computed(() => {
     const map = new Map<number, string>();
-    config.peers.forEach((peer) => map.set(peer.id, buildClientConfig(peer)));
+    activeRelay.value.peers.forEach((peer) => map.set(peer.id, buildClientConfig(peer)));
     return map;
 });
 
@@ -2157,7 +2255,7 @@ const generatedConfig = computed(() => {
         if (rule.trim()) conf += `PostDown = ${rule.trim()}\n`;
     });
 
-    config.peers.forEach((peer) => {
+    activeRelay.value.peers.forEach((peer) => {
         const peerBlock = buildRelayPeerBlock(peer);
         if (peerBlock) conf += `\n${peerBlock}\n`;
     });
@@ -2183,7 +2281,7 @@ onMounted(async () => {
         moveItem(activeRelay.value.postDown, from, to);
         markFirewallCustom();
     });
-    createSortableList(peerListRef.value, (from, to) => moveItem(config.peers, from, to));
+    createSortableList(peerListRef.value, (from, to) => moveItem(activeRelay.value.peers, from, to));
 });
 
 onBeforeUnmount(() => {
